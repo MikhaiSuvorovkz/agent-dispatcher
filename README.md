@@ -11,9 +11,12 @@ one class. Two agents are included:
 - `openrouter` sends the task to any model on [OpenRouter](https://openrouter.ai).
   It is enabled only when `OPENROUTER_API_KEY` is set.
 
+An [MCP](https://modelcontextprotocol.io) server on top of the same API lets an AI model
+(Claude Desktop, Claude Code, any MCP client) create runs and read their status itself.
+
 ## Stack
 
-Python 3.14 · FastAPI · Pydantic · SQLAlchemy 2 (async) + SQLite · httpx2 · pytest · uv · Docker
+Python 3.14 · FastAPI · Pydantic · SQLAlchemy 2 (async) + SQLite · httpx2 · MCP Python SDK · pytest · uv · Docker
 
 ## Architecture
 
@@ -23,6 +26,8 @@ Client ──HTTP──▶ FastAPI routers ──▶ SQLite (runs table)
                       └─ BackgroundTasks ──▶ runner ──▶ Agent (echo | openrouter ──HTTP──▶ OpenRouter)
                                                │
                                                └──▶ SQLite (run_logs table)
+
+AI model ──MCP (stdio)──▶ app/mcp_server.py ──HTTP──▶ the same API
 ```
 
 `POST /runs` stores the run as `queued` and returns immediately. After the response
@@ -34,6 +39,7 @@ to the run's log.
 app/
 ├── main.py          # application factory, startup/shutdown
 ├── config.py        # settings from environment / .env
+├── mcp_server.py    # MCP server: API endpoints as tools for AI models
 ├── db.py            # SQLAlchemy base and session dependencies
 ├── models.py        # Run and RunLog ORM models, enums
 ├── schemas.py       # request/response models
@@ -61,7 +67,7 @@ To enable the OpenRouter agent, put your key in `.env`:
 OPENROUTER_API_KEY=sk-or-...
 ```
 
-Run the tests (no network or key needed, HTTP calls are mocked):
+Run the tests (no network or key needed, HTTP calls are mocked; MCP tests go through the real API in-process):
 
 ```bash
 uv run pytest
@@ -75,6 +81,46 @@ docker compose up --build
 ```
 
 The API is on http://localhost:8000. The SQLite database is kept in the `data` volume.
+
+## MCP server
+
+`app/mcp_server.py` is a thin adapter: each MCP tool is one call to the REST API, so the
+API stays the single source of truth. It talks to the client over stdio.
+
+| Tool           | What it does                                                    |
+|----------------|-----------------------------------------------------------------|
+| `list_agents`  | Available agents                                                |
+| `create_run`   | Start a run (`task`, `agent`, `model`, `reasoning_effort`)      |
+| `get_run`      | Status, result or error; `wait_seconds` waits for the run to finish |
+| `list_runs`    | Recent runs                                                     |
+| `get_run_logs` | Log lines of a run                                              |
+
+API errors (unknown agent, unknown run, API not running) come back to the model as tool errors
+with a readable message.
+
+Start the API first (locally or with Docker), then connect a client.
+
+**Claude Code:**
+
+```bash
+claude mcp add agent-dispatcher -e DISPATCHER_URL=http://127.0.0.1:8000 -- uv --directory /absolute/path/to/agent-dispatcher run python -m app.mcp_server
+```
+
+**Claude Desktop** (`claude_desktop_config.json`) or any other MCP client:
+
+```json
+{
+  "mcpServers": {
+    "agent-dispatcher": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/agent-dispatcher", "run", "python", "-m", "app.mcp_server"],
+      "env": { "DISPATCHER_URL": "http://127.0.0.1:8000" }
+    }
+  }
+}
+```
+
+Then ask the model something like: *"Use the echo agent to run the task 'hello' and show me the result."*
 
 ## API
 
@@ -149,6 +195,7 @@ An unknown agent name returns `422` before any run is created; an unknown run id
 | `RUN_TIMEOUT_SECONDS`        | `120`                                     | Hard limit for a whole run          |
 | `OPENROUTER_API_KEY`         | empty                                     | Enables the `openrouter` agent      |
 | `OPENROUTER_TIMEOUT_SECONDS` | `60`                                      | Timeout of one OpenRouter request   |
+| `DISPATCHER_URL`             | `http://127.0.0.1:8000`                   | API address used by the MCP server  |
 
 ## Adding an agent
 
