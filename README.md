@@ -16,7 +16,7 @@ An [MCP](https://modelcontextprotocol.io) server on top of the same API lets an 
 
 ## Stack
 
-Python 3.14 · FastAPI · Pydantic · SQLAlchemy 2 (async) + SQLite · httpx2 · MCP Python SDK · pytest · uv · Docker
+Python 3.14 · FastAPI · Pydantic · SQLAlchemy 2 (async) + SQLite · httpx2 · MCP Python SDK · pytest · ruff · uv · Docker · GitHub Actions
 
 ## Architecture
 
@@ -71,7 +71,10 @@ Run the tests (no network or key needed, HTTP calls are mocked; MCP tests go thr
 
 ```bash
 uv run pytest
+uv run ruff check                         # lint (rules are in pyproject.toml)
 ```
+
+GitHub Actions runs both on every push and pull request (`.github/workflows/ci.yml`).
 
 ## Running with Docker
 
@@ -232,3 +235,7 @@ Raise `AgentError` for expected failures.
 - All timestamps are stored and returned in UTC.
 - **The OpenRouter agent opens an HTTP client per run.** Simple and enough for this load;
   a shared client with connection pooling would be the next step under real traffic.
+
+## License
+
+[MIT](LICENSE)
