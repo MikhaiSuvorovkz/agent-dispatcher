@@ -1,5 +1,11 @@
 from fastapi.testclient import TestClient
 
+from app.agents import AgentRegistry
+from app.config import Settings
+from app.main import create_app
+from app.models import ReasoningEffort, Run, RunStatus
+from app.services.runner import INTERRUPTED_MESSAGE
+
 
 def create_run(client: TestClient, **overrides: str) -> dict:
     payload = {"task": "Hello", "agent": "echo", "model": "test-model", "reasoning_effort": "low"}
@@ -51,7 +57,20 @@ def test_unexpected_exception_marks_run_as_failed(client: TestClient) -> None:
     run = client.get(f"/runs/{run_id}").json()
 
     assert run["status"] == "failed"
-    assert run["error"] == "Unexpected error: RuntimeError: something went wrong"
+    assert run["finished_at"] is not None
+    # The exception text stays in the server log; the client only sees its type.
+    assert run["error"] == "Unexpected error: RuntimeError"
+    logs = client.get(f"/runs/{run_id}/logs").json()
+    assert all("something went wrong" not in line["message"] for line in logs)
+
+
+def test_timeout_inside_agent_is_not_reported_as_run_timeout(client: TestClient) -> None:
+    run_id = create_run(client, agent="inner-timeout")["id"]
+
+    run = client.get(f"/runs/{run_id}").json()
+
+    assert run["status"] == "failed"
+    assert run["error"] == "Unexpected error: TimeoutError"
 
 
 def test_run_timeout_marks_run_as_failed(client: TestClient) -> None:
@@ -131,3 +150,42 @@ def test_list_runs_respects_limit(client: TestClient) -> None:
         create_run(client, task=f"task {i}")
 
     assert len(client.get("/runs", params={"limit": 2}).json()) == 2
+
+
+def test_interrupted_runs_are_failed_on_startup(
+    settings: Settings, registry: AgentRegistry
+) -> None:
+    # Simulate runs left behind by a process that stopped mid-run.
+    with TestClient(create_app(settings, registry)) as first:
+        done_id = create_run(first)["id"]
+        factory = first.app.state.session_factory
+
+        async def add_stuck_runs() -> None:
+            async with factory() as session:
+                for status in (RunStatus.QUEUED, RunStatus.RUNNING):
+                    session.add(
+                        Run(
+                            id=status.value,
+                            task="t",
+                            agent="echo",
+                            model="m",
+                            reasoning_effort=ReasoningEffort.LOW,
+                            status=status,
+                        )
+                    )
+                await session.commit()
+
+        first.portal.call(add_stuck_runs)
+
+    # A new process starts on the same database.
+    with TestClient(create_app(settings, registry)) as second:
+        for run_id in ("queued", "running"):
+            run = second.get(f"/runs/{run_id}").json()
+            assert run["status"] == "failed"
+            assert run["error"] == INTERRUPTED_MESSAGE
+            assert run["finished_at"] is not None
+            logs = second.get(f"/runs/{run_id}/logs").json()
+            assert logs[-1]["message"] == INTERRUPTED_MESSAGE
+
+        # Finished runs are left as they were.
+        assert second.get(f"/runs/{done_id}").json()["status"] == "done"

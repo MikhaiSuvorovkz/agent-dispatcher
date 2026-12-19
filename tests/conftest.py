@@ -37,6 +37,18 @@ class CrashingAgent(Agent):
         raise RuntimeError("something went wrong")
 
 
+class InnerTimeoutAgent(Agent):
+    """Has a bug: its own code raises TimeoutError long before the run deadline."""
+
+    name = "inner-timeout"
+    description = "Raises TimeoutError by itself."
+
+    async def run(
+        self, task: str, model: str, reasoning_effort: ReasoningEffort, log: LogFn
+    ) -> str:
+        raise TimeoutError("socket read timed out")
+
+
 class SlowAgent(Agent):
     """Takes longer than the run timeout used in tests."""
 
@@ -67,11 +79,21 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
-    """A test client backed by a fresh SQLite file for every test."""
-    registry = AgentRegistry(
-        [EchoAgent(delay_seconds=0), FailingAgent(), CrashingAgent(), SlowAgent()]
+def registry() -> AgentRegistry:
+    return AgentRegistry(
+        [
+            EchoAgent(delay_seconds=0),
+            FailingAgent(),
+            CrashingAgent(),
+            InnerTimeoutAgent(),
+            SlowAgent(),
+        ]
     )
+
+
+@pytest.fixture
+def client(settings: Settings, registry: AgentRegistry) -> Iterator[TestClient]:
+    """A test client backed by a fresh SQLite file for every test."""
     # The `with` block runs the app's startup (table creation) and shutdown.
     with TestClient(create_app(settings, registry)) as test_client:
         yield test_client

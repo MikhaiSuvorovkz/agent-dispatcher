@@ -184,8 +184,9 @@ An unknown agent name returns `422` before any run is created; an unknown run id
   The API key never appears in errors or logs.
 - Every run has a hard limit (`RUN_TIMEOUT_SECONDS`, default 120). A run that exceeds it
   is marked `failed` with `Run timed out after ... s`.
-- Any other exception is treated as a bug: it is logged with a traceback and the run is
-  marked `failed` with `Unexpected error: ...`.
+- Any other exception is treated as a bug: it is logged on the server with a traceback, and
+  the run is marked `failed` with only the exception type (`Unexpected error: RuntimeError`),
+  because the exception text may contain data that must not reach the client.
 
 ## Configuration
 
@@ -219,8 +220,10 @@ Raise `AgentError` for expected failures.
 ## Design notes and limitations
 
 - **Background execution uses FastAPI `BackgroundTasks`** — in-process, no queue or broker.
-  This keeps the project small, but a run that is in progress when the process
-  stops stays in `running`. A production version would use a durable job queue.
+  This keeps the project small, but a run dies with the process. On startup the service
+  marks runs left `queued` or `running` as `failed` ("Interrupted: the service restarted ..."),
+  so no run hangs forever. This assumes a single API process; a production version would
+  use a durable job queue instead.
 - **Tables are created on startup** with `create_all`; a real project would use Alembic migrations.
 - **The background task opens its own database session**, because the request's
   session is closed once the response is sent.
