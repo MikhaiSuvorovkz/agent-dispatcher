@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agents import AgentRegistry, build_default_registry
-from app.api import agents
+from app.api import agents, runs
 from app.config import Settings
 from app.db import Base
 
@@ -30,6 +30,7 @@ def create_app(
     app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
     app.state.agents = registry if registry is not None else build_default_registry()
 
+    app.include_router(runs.router)
     app.include_router(agents.router)
     return app
 
