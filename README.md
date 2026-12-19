@@ -37,7 +37,7 @@ to the run's log.
 
 ```
 app/
-├── main.py          # application factory, startup/shutdown
+├── main.py          # application factory (create_app), startup/shutdown
 ├── config.py        # settings from environment / .env
 ├── mcp_server.py    # MCP server: API endpoints as tools for AI models
 ├── db.py            # SQLAlchemy base and session dependencies
@@ -56,7 +56,7 @@ Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
 ```bash
 uv sync                                   # create .venv and install dependencies
 cp .env.example .env                      # optional: override settings
-uv run uvicorn app.main:app --reload      # start on http://127.0.0.1:8000
+uv run uvicorn app.main:create_app --factory --reload   # start on http://127.0.0.1:8000
 ```
 
 Interactive API docs: http://127.0.0.1:8000/docs

@@ -15,7 +15,12 @@ def create_app(
     settings: Settings | None = None,
     registry: AgentRegistry | None = None,
 ) -> FastAPI:
-    """Build the application. Tests call this with their own settings and agents."""
+    """Build the application.
+
+    Uvicorn calls this as a factory (`uvicorn app.main:create_app --factory`),
+    so importing this module has no side effects. Tests call it with their own
+    settings and agents.
+    """
     settings = settings or Settings()
     engine = create_async_engine(settings.database_url)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -37,6 +42,3 @@ def create_app(
     app.include_router(runs.router)
     app.include_router(agents.router)
     return app
-
-
-app = create_app()
