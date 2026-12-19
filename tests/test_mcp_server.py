@@ -58,6 +58,8 @@ async def test_create_run_and_read_result(mcp_client: Client) -> None:
 
 
 async def test_get_run_logs(mcp_client: Client) -> None:
+    # ASGITransport, like TestClient, runs the app's background tasks before it returns
+    # the response, so the run is already finished here and no waiting is needed.
     created = await call(mcp_client, "create_run", task="Hello", agent="echo", model="m")
 
     logs = await call(mcp_client, "get_run_logs", run_id=created["id"])
@@ -68,6 +70,7 @@ async def test_get_run_logs(mcp_client: Client) -> None:
 async def test_failed_run_is_visible_to_the_model(mcp_client: Client) -> None:
     created = await call(mcp_client, "create_run", task="Hello", agent="failing", model="m")
 
+    # Finished already (see test_get_run_logs), so get_run needs no wait_seconds.
     run = await call(mcp_client, "get_run", run_id=created["id"])
 
     assert run["status"] == "failed"

@@ -47,7 +47,9 @@ async def list_runs(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[Run]:
     """List runs, newest first."""
-    result = await session.scalars(select(Run).order_by(Run.created_at.desc()).limit(limit))
+    # `id` breaks ties between runs created at the same moment, so the order is stable.
+    query = select(Run).order_by(Run.created_at.desc(), Run.id.desc()).limit(limit)
+    result = await session.scalars(query)
     return list(result)
 
 
