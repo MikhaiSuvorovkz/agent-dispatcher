@@ -3,12 +3,15 @@ from collections.abc import Callable
 
 import httpx2
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app.agents import AgentRegistry
 from app.agents.base import AgentError
 from app.agents.openrouter import OpenRouterAgent
 from app.agents.registry import build_default_registry
 from app.config import Settings
+from app.main import create_app
 from app.models import ReasoningEffort
 
 pytestmark = pytest.mark.anyio
@@ -20,9 +23,9 @@ async def no_log(message: str) -> None:
     pass
 
 
-def make_agent(handler: Handler) -> OpenRouterAgent:
+def make_agent(handler: Handler, api_key: str = "test-key") -> OpenRouterAgent:
     return OpenRouterAgent(
-        api_key="test-key",
+        api_key=api_key,
         base_url="https://openrouter.test/api/v1",
         timeout_seconds=5,
         transport=httpx2.MockTransport(handler),
@@ -118,6 +121,50 @@ async def test_unexpected_response_format_is_reported() -> None:
 
     with pytest.raises(AgentError, match="unexpected format"):
         await run_agent(agent)
+
+
+async def test_error_as_plain_string_is_reported() -> None:
+    agent = make_agent(lambda request: httpx2.Response(200, json={"error": "Rate limited"}))
+
+    with pytest.raises(AgentError, match="OpenRouter returned an error: Rate limited"):
+        await run_agent(agent)
+
+
+async def test_empty_answer_is_reported() -> None:
+    agent = make_agent(
+        lambda request: httpx2.Response(200, json={"choices": [{"message": {"content": ""}}]})
+    )
+
+    with pytest.raises(AgentError, match="empty answer"):
+        await run_agent(agent)
+
+
+async def test_non_json_response_is_reported() -> None:
+    agent = make_agent(lambda request: httpx2.Response(200, text="<html>Bad Gateway</html>"))
+
+    with pytest.raises(AgentError, match="not JSON"):
+        await run_agent(agent)
+
+
+def test_api_key_never_reaches_run_error_or_logs(settings: Settings) -> None:
+    secret = "sk-or-test-secret-0123456789"
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        # Even an upstream that echoes the request headers back must not leak the key.
+        return httpx2.Response(401, text=f"Unauthorized: {request.headers['Authorization']}")
+
+    registry = AgentRegistry([make_agent(handler, api_key=secret)])
+    with TestClient(create_app(settings, registry)) as client:
+        run_id = client.post(
+            "/runs", json={"task": "Hi", "agent": "openrouter", "model": "some/model"}
+        ).json()["id"]
+        run = client.get(f"/runs/{run_id}").json()
+        logs = client.get(f"/runs/{run_id}/logs").json()
+
+    assert run["status"] == "failed"
+    assert "HTTP 401" in run["error"]
+    assert secret not in run["error"]
+    assert all(secret not in line["message"] for line in logs)
 
 
 def test_openrouter_is_registered_only_with_api_key() -> None:

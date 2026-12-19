@@ -22,6 +22,8 @@ class OpenRouterAgent(Agent):
         timeout_seconds: float = 60.0,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
+        if not api_key:
+            raise ValueError("OpenRouter API key must not be empty")
         self._api_key = api_key
         self._base_url = base_url
         self._timeout_seconds = timeout_seconds
@@ -60,12 +62,17 @@ class OpenRouterAgent(Agent):
         except httpx2.RequestError as exc:
             raise AgentError(f"Could not reach OpenRouter: {type(exc).__name__}") from exc
 
-        if response.is_error:
-            raise AgentError(
-                f"OpenRouter returned HTTP {response.status_code}: {_error_message(response)}"
-            )
+        try:
+            if response.is_error:
+                raise AgentError(
+                    f"OpenRouter returned HTTP {response.status_code}: {_error_message(response)}"
+                )
+            content, usage = _parse_completion(response)
+        except AgentError as exc:
+            # Error texts quote the upstream response, which we do not control:
+            # make sure the API key cannot reach the run's error even if it is echoed back.
+            raise AgentError(str(exc).replace(self._api_key, "***")) from exc
 
-        content, usage = _parse_completion(response)
         if usage:
             await log(
                 f"Received response: {usage.get('prompt_tokens')} prompt tokens, "
@@ -91,7 +98,8 @@ def _parse_completion(response: httpx2.Response) -> tuple[str, dict[str, Any] | 
 
     # OpenRouter may answer 200 OK with an error object, e.g. when the provider fails.
     if isinstance(data, dict) and "error" in data:
-        message = data["error"].get("message", "unknown error")
+        error = data["error"]
+        message = error.get("message", "unknown error") if isinstance(error, dict) else error
         raise AgentError(f"OpenRouter returned an error: {message}")
 
     try:
