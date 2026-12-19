@@ -1,5 +1,7 @@
 # Agent Dispatcher
 
+[![CI](https://github.com/MikhaiSuvorovkz/agent-dispatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/MikhaiSuvorovkz/agent-dispatcher/actions/workflows/ci.yml)
+
 A small HTTP service that dispatches tasks to AI agents. A client submits a task,
 picks an agent, a model and a reasoning effort; the service creates a **run**,
 executes it in the background and exposes its status and result.
