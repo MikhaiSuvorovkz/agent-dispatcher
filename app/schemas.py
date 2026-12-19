@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import ReasoningEffort, RunStatus
+from app.models import LogLevel, ReasoningEffort, RunStatus
 
 
 class RunCreate(BaseModel):
@@ -35,3 +35,11 @@ class RunRead(BaseModel):
 class AgentRead(BaseModel):
     name: str
     description: str
+
+
+class RunLogRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    created_at: datetime
+    level: LogLevel
+    message: str

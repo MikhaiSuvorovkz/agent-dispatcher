@@ -28,7 +28,8 @@ def create_app(
 
     app = FastAPI(title="Agent Dispatcher", version="0.1.0", lifespan=lifespan)
     app.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    app.state.agents = registry if registry is not None else build_default_registry()
+    app.state.settings = settings
+    app.state.agents = registry if registry is not None else build_default_registry(settings)
 
     app.include_router(runs.router)
     app.include_router(agents.router)

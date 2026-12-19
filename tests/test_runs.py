@@ -34,15 +34,57 @@ def test_run_is_executed_in_background(client: TestClient) -> None:
     assert run["finished_at"] >= run["started_at"]
 
 
-def test_failed_agent_marks_run_as_failed(client: TestClient) -> None:
+def test_agent_error_marks_run_as_failed(client: TestClient) -> None:
     run_id = create_run(client, agent="failing")["id"]
 
     run = client.get(f"/runs/{run_id}").json()
 
     assert run["status"] == "failed"
     assert run["result"] is None
-    assert "something went wrong" in run["error"]
+    assert run["error"] == "upstream service is unavailable"
     assert run["finished_at"] is not None
+
+
+def test_unexpected_exception_marks_run_as_failed(client: TestClient) -> None:
+    run_id = create_run(client, agent="crashing")["id"]
+
+    run = client.get(f"/runs/{run_id}").json()
+
+    assert run["status"] == "failed"
+    assert run["error"] == "Unexpected error: RuntimeError: something went wrong"
+
+
+def test_run_timeout_marks_run_as_failed(client: TestClient) -> None:
+    run_id = create_run(client, agent="slow")["id"]
+
+    run = client.get(f"/runs/{run_id}").json()
+
+    assert run["status"] == "failed"
+    assert "timed out" in run["error"]
+
+
+def test_logs_of_successful_run(client: TestClient) -> None:
+    run_id = create_run(client)["id"]
+
+    logs = client.get(f"/runs/{run_id}/logs").json()
+
+    messages = [line["message"] for line in logs]
+    assert messages[0].startswith("Run started: agent=echo")
+    assert messages[-1].startswith("Run finished")
+    assert all(line["level"] == "info" for line in logs)
+
+
+def test_logs_of_failed_run_end_with_error(client: TestClient) -> None:
+    run_id = create_run(client, agent="failing")["id"]
+
+    logs = client.get(f"/runs/{run_id}/logs").json()
+
+    assert logs[-1]["level"] == "error"
+    assert logs[-1]["message"] == "upstream service is unavailable"
+
+
+def test_logs_of_unknown_run_return_404(client: TestClient) -> None:
+    assert client.get("/runs/does-not-exist/logs").status_code == 404
 
 
 def test_reasoning_effort_defaults_to_medium(client: TestClient) -> None:

@@ -1,6 +1,6 @@
 import asyncio
 
-from app.agents.base import Agent
+from app.agents.base import Agent, LogFn
 from app.models import ReasoningEffort
 
 
@@ -14,6 +14,13 @@ class EchoAgent(Agent):
         # A short delay makes the "running" status observable when testing by hand.
         self._delay_seconds = delay_seconds
 
-    async def run(self, task: str, model: str, reasoning_effort: ReasoningEffort) -> str:
+    async def run(
+        self,
+        task: str,
+        model: str,
+        reasoning_effort: ReasoningEffort,
+        log: LogFn,
+    ) -> str:
+        await log(f"Echoing the task after {self._delay_seconds:g} s")
         await asyncio.sleep(self._delay_seconds)
         return f"[echo model={model} reasoning={reasoning_effort}] {task}"

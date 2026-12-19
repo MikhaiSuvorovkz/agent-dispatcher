@@ -5,6 +5,7 @@ from fastapi import Depends, Request
 
 from app.agents.base import Agent
 from app.agents.echo import EchoAgent
+from app.config import Settings
 
 
 class AgentRegistry:
@@ -27,7 +28,7 @@ class AgentRegistry:
         return list(self._agents.values())
 
 
-def build_default_registry() -> AgentRegistry:
+def build_default_registry(settings: Settings) -> AgentRegistry:
     return AgentRegistry([EchoAgent()])
 
 

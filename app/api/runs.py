@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.agents.registry import RegistryDep
+from app.config import SettingsDep
 from app.db import SessionDep, SessionFactoryDep
-from app.models import Run
-from app.schemas import RunCreate, RunRead
+from app.models import Run, RunLog
+from app.schemas import RunCreate, RunLogRead, RunRead
 from app.services.runner import execute_run
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -19,6 +20,7 @@ async def create_run(
     session: SessionDep,
     session_factory: SessionFactoryDep,
     registry: RegistryDep,
+    settings: SettingsDep,
 ) -> Run:
     """Create a run in the `queued` state and execute it in the background."""
     agent = registry.get(payload.agent)
@@ -33,7 +35,9 @@ async def create_run(
     session.add(run)
     await session.commit()
 
-    background_tasks.add_task(execute_run, run.id, agent, session_factory)
+    background_tasks.add_task(
+        execute_run, run.id, agent, session_factory, settings.run_timeout_seconds
+    )
     return run
 
 
@@ -47,9 +51,25 @@ async def list_runs(
     return list(result)
 
 
-@router.get("/{run_id}", response_model=RunRead)
-async def get_run(run_id: str, session: SessionDep) -> Run:
+async def get_run_or_404(session: SessionDep, run_id: str) -> Run:
     run = await session.get(Run, run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
     return run
+
+
+@router.get("/{run_id}", response_model=RunRead)
+async def get_run(run: Annotated[Run, Depends(get_run_or_404)]) -> Run:
+    return run
+
+
+@router.get("/{run_id}/logs", response_model=list[RunLogRead])
+async def get_run_logs(
+    run: Annotated[Run, Depends(get_run_or_404)],
+    session: SessionDep,
+) -> list[RunLog]:
+    """Log lines of a run, oldest first."""
+    result = await session.scalars(
+        select(RunLog).where(RunLog.run_id == run.id).order_by(RunLog.id)
+    )
+    return list(result)
