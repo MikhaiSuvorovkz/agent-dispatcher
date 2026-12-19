@@ -43,7 +43,7 @@ app/
 ├── db.py            # SQLAlchemy base and session dependencies
 ├── models.py        # Run and RunLog ORM models, enums
 ├── schemas.py       # request/response models
-├── api/             # routers: /runs, /agents
+├── api/             # routers: /runs, /agents, /health
 ├── services/        # background run execution
 └── agents/          # Agent interface, registry, echo and OpenRouter agents
 tests/               # API tests, each on a fresh SQLite file
@@ -81,6 +81,7 @@ docker compose up --build
 ```
 
 The API is on http://localhost:8000. The SQLite database is kept in the `data` volume.
+The image has a `HEALTHCHECK` on `/health`, so `docker compose ps` shows whether the service is healthy.
 
 ## MCP server
 
@@ -131,6 +132,7 @@ Then ask the model something like: *"Use the echo agent to run the task 'hello' 
 | GET    | `/runs/{id}`  | Run status, result or error, timestamps       |
 | GET    | `/runs/{id}/logs` | Log lines of a run, oldest first          |
 | GET    | `/agents`     | Available agents                              |
+| GET    | `/health`     | Liveness check, also pings the database (`503` if it is down) |
 
 Run statuses: `queued` → `running` → `done` | `failed`.
 

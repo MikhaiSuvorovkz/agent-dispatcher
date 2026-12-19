@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agents import AgentRegistry, build_default_registry
-from app.api import agents, runs
+from app.api import agents, health, runs
 from app.config import Settings
 from app.db import Base
 from app.services.runner import fail_interrupted_runs
@@ -41,4 +41,5 @@ def create_app(
 
     app.include_router(runs.router)
     app.include_router(agents.router)
+    app.include_router(health.router)
     return app
