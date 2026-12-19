@@ -120,12 +120,12 @@ curl -s http://127.0.0.1:8000/runs/<id>
 curl -s http://127.0.0.1:8000/runs/<id>/logs
 ```
 
-With the OpenRouter agent, `model` is an OpenRouter model id (`provider/model`):
+With the OpenRouter agent, `model` is an OpenRouter model id (`provider/model`, see https://openrouter.ai/models):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/runs \
   -H "Content-Type: application/json" \
-  -d '{"task": "Explain recursion in one sentence", "agent": "openrouter", "model": "<provider/model>", "reasoning_effort": "low"}'
+  -d '{"task": "Explain recursion in one sentence", "agent": "openrouter", "model": "deepseek/deepseek-v4.1-flash", "reasoning_effort": "low"}'
 ```
 
 An unknown agent name returns `422` before any run is created; an unknown run id returns `404`.
