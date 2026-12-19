@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Virtual environment
+.venv/
+
+# Local data and secrets
+.env
+*.db
+
+# Personal notes
+NOTES.ru.md
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
